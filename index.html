@@ -47,6 +47,8 @@ a.lnk{background:none;border:0;color:var(--pri);font:inherit;text-decoration:und
 <body>
 <main>
 <div class="top"><h1>Absensi Kelas</h1><input type="date" id="date" aria-label="Tanggal"></div>
+<p class="note" id="clock" style="margin:0 0 8px"></p>
+<button class="btn" id="hari" hidden style="width:100%;margin-bottom:10px">Kembali ke hari ini</button>
 <div class="stats" id="stats"></div>
 <nav id="nav"><button data-t="scan" class="on">Pindai</button><button data-t="list">Daftar</button><button data-t="recap">Rekap</button><button data-t="month">Bulanan</button></nav>
 
@@ -117,6 +119,8 @@ function render(){
 }
 function beep(ok){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=ok?880:300;g.gain.value=.08;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+(ok?.12:.3))}catch(e){}try{navigator.vibrate&&navigator.vibrate(ok?60:200)}catch(e){}}
 function handle(v){
+ tickClock();
+ if(date!==today()){msg("Sedang membuka tanggal "+date+", bukan hari ini. Tekan “Kembali ke hari ini” sebelum memindai.","warn");beep(false);return}
  v=v.trim();const s=S.find(x=>x[2]===v);
  if(!s){msg("Kode tidak dikenal: kartu ini bukan milik kelas ini.","bad");beep(false);return}
  const r=rec[s[2]];
@@ -163,7 +167,21 @@ function go(t){
 document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>go(b.dataset.t));
 $("gset").onclick=()=>go("set");
 $("list").onclick=e=>{const b=e.target.closest("button[data-n]");if(!b)return;const n=b.dataset.n,cur=rec[n]?rec[n].s:"";mark(n,ORDER[(ORDER.indexOf(cur)+1)%ORDER.length])};
-$("date").value=date;$("date").onchange=e=>{date=e.target.value||today();load();render()};
+let manual=false;
+const DAYS=["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"],MONTHS=["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+function tickClock(){
+ const t=today();
+ if(!manual&&date!==t){date=t;$("date").value=t;load();render()}
+ const d=new Date();
+ $("clock").textContent="Sekarang: "+DAYS[d.getDay()]+", "+d.getDate()+" "+MONTHS[d.getMonth()]+" "+d.getFullYear()+" · "+now();
+ $("hari").hidden=date===t;
+}
+$("date").value=date;
+$("date").onchange=e=>{date=e.target.value||today();manual=date!==today();load();render();tickClock()};
+$("hari").onclick=()=>{manual=false;date=today();$("date").value=date;load();render();tickClock()};
+setInterval(tickClock,15000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)tickClock()});
+window.addEventListener("focus",tickClock);
 $("copy").onclick=async()=>{try{await navigator.clipboard.writeText($("out").value);$("rnote").textContent="Rekap disalin."}catch(e){$("out").select();$("rnote").textContent="Teks sudah dipilih. Salin secara manual."}};
 $("reset").onclick=()=>{
  if(!confirmReset){confirmReset=true;$("reset").textContent="Yakin? Tekan lagi untuk menghapus";setTimeout(()=>{confirmReset=false;$("reset").textContent="Hapus data tanggal ini"},4000);return}
@@ -208,7 +226,7 @@ $("brest").onclick=()=>{
 };
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-load();render();go(S.length?"scan":"set");
+load();render();tickClock();go(S.length?"scan":"set");
 </script>
 </body>
 </html>
