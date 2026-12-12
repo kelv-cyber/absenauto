@@ -17,7 +17,7 @@ main{max-width:640px;margin:0 auto;padding:14px}
 h1{font-size:1.2rem;margin:0}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 input[type=date],input[type=month]{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg)}
-.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(48px,1fr));gap:6px;margin-bottom:10px}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:10px;text-align:center;padding:6px 2px}
 .stat b{display:block;font-size:1.3rem}.stat span{font-size:.72rem;color:var(--mut)}
 nav{display:flex;gap:6px;margin-bottom:10px}
@@ -35,7 +35,7 @@ video{width:100%;max-height:50vh;background:#000;border-radius:10px;object-fit:c
 .tw{overflow-x:auto}table{border-collapse:collapse;font-size:.8rem;width:100%}
 th,td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
 th.nm,td.nm{text-align:left;position:sticky;left:0;background:var(--card);max-width:170px;overflow:hidden;text-overflow:ellipsis}
-td.H{color:var(--ok)}td.I,td.S{color:var(--warn)}td.A{color:var(--bad)}
+td.H{color:var(--ok)}td.T,td.I,td.S{color:var(--warn)}td.A{color:var(--bad)}
 textarea{width:100%;height:130px;margin-top:8px;font:13px/1.4 ui-monospace,Menlo,monospace;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px}
 .note{font-size:.85rem;color:var(--mut);margin:8px 0 0}
 .flex{display:flex;gap:8px;margin-top:10px}
@@ -74,7 +74,7 @@ a.lnk{background:none;border:0;color:var(--pri);font:inherit;text-decoration:und
 <p class="note" id="mnote"></p>
 <textarea id="mout" readonly></textarea>
 <button class="btn pri" id="mcopy" style="width:100%;margin-top:10px">Salin rekap bulan ini</button>
-<p class="note">H = hadir, I = izin, S = sakit, A = alpa, - = belum dicatat. Persentase dihitung dari jumlah hari yang ada datanya.</p>
+<p class="note">H = hadir, T = hadir tetapi terlambat (tetap dihitung hadir), I = izin, S = sakit, A = alpa, - = belum dicatat. Persentase dihitung dari jumlah hari yang ada datanya.</p>
 </section>
 
 <section id="set" class="panel" hidden>
@@ -83,6 +83,10 @@ a.lnk{background:none;border:0;color:var(--pri);font:inherit;text-decoration:und
 <input type="file" id="sfile" accept=".csv,.txt,text/csv,text/plain" style="margin-top:8px;width:100%">
 <textarea id="stext" placeholder="Atau tempel di sini, satu siswa per baris:&#10;No,Nama,NISN"></textarea>
 <button class="btn pri" id="ssave" style="width:100%;margin-top:10px">Simpan daftar siswa</button>
+<h2>Batas jam masuk</h2>
+<p class="note">Siswa yang dipindai setelah jam ini ditandai terlambat (tetap dihitung hadir). Kosongkan lalu simpan untuk mematikan.</p>
+<div class="flex"><input type="time" id="jam" style="flex:1;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg)"><button class="btn" id="jsave">Simpan</button></div>
+<p class="note" id="jnote"></p>
 <h2>Cadangan data</h2>
 <p class="note">Data absensi hanya tersimpan di HP ini. Salin cadangan secara berkala dan simpan, misalnya kirim ke WhatsApp sendiri.</p>
 <textarea id="btext" placeholder="Isi cadangan muncul di sini. Untuk memulihkan, tempel cadangan lalu tekan Pulihkan."></textarea>
@@ -106,15 +110,17 @@ let S=jget("siswa",[]),date=today(),rec={},stream=null,running=false,lastCode=""
 const key=()=>"absen:"+date;
 function load(){rec=jget(key(),{})}
 function save(){ls.set(key(),JSON.stringify(rec))}
-function mark(n,st){if(st)rec[n]={s:st,t:now()};else delete rec[n];save();render()}
+const batas=()=>ls.get("batas")||"";
+const isLate=t=>{const b=batas();return !!b&&t>b};
+function mark(n,st,scan){if(st){const t=now();rec[n]={s:st,t};if(scan&&st==="H"&&isLate(t))rec[n].l=1}else delete rec[n];save();render()}
 function msg(t,k){const m=$("msg");m.textContent=t;m.className=k||""}
 function render(){
- const c={H:0,I:0,S:0,A:0};S.forEach(s=>{const r=rec[s[2]];if(r&&c[r.s]!==undefined)c[r.s]++});
+ const c={H:0,I:0,S:0,A:0};let late=0;S.forEach(s=>{const r=rec[s[2]];if(r&&c[r.s]!==undefined){c[r.s]++;if(r.l)late++}});
  const belum=S.length-c.H-c.I-c.S-c.A;
- $("stats").innerHTML=[["Hadir",c.H],["Izin",c.I],["Sakit",c.S],["Alpa",c.A],["Belum",belum]].map(x=>`<div class="stat"><b>${x[1]}</b><span>${x[0]}</span></div>`).join("");
- $("list").innerHTML=S.map(s=>{const r=rec[s[2]];return `<div class="row"><span class="n">${s[0]}</span><span class="nm">${s[1]}${r&&r.t?` <small style="color:var(--mut)">${r.t}</small>`:""}</span><button data-n="${s[2]}" class="${r?r.s:""}">${r?L[r.s]:"Belum"}</button></div>`}).join("");
- const lines=["Absensi tanggal "+date,"Hadir: "+c.H+" | Izin: "+c.I+" | Sakit: "+c.S+" | Alpa: "+c.A+" | Belum: "+belum,"","No,Nama,NISN,Status,Jam"];
- S.forEach(s=>{const r=rec[s[2]];lines.push([s[0],s[1],s[2],r?L[r.s]:"Belum",r?r.t:""].join(","))});
+ $("stats").innerHTML=[["Hadir",c.H],["Izin",c.I],["Sakit",c.S],["Alpa",c.A],["Belum",belum],...(batas()?[["Telat",late]]:[])].map(x=>`<div class="stat"><b>${x[1]}</b><span>${x[0]}</span></div>`).join("");
+ $("list").innerHTML=S.map(s=>{const r=rec[s[2]];return `<div class="row"><span class="n">${s[0]}</span><span class="nm">${s[1]}${r&&r.t?` <small style="color:var(--mut)">${r.t}</small>${r.l?` <small style="color:var(--warn)">terlambat</small>`:""}`:""}</span><button data-n="${s[2]}" class="${r?r.s:""}">${r?L[r.s]:"Belum"}</button></div>`}).join("");
+ const lines=["Absensi tanggal "+date,"Hadir: "+c.H+" | Izin: "+c.I+" | Sakit: "+c.S+" | Alpa: "+c.A+" | Belum: "+belum+(batas()?" | Terlambat: "+late+" (setelah "+batas()+")":""),"","No,Nama,NISN,Status,Jam"];
+ S.forEach(s=>{const r=rec[s[2]];lines.push([s[0],s[1],s[2],r?L[r.s]+(r.l?" (terlambat)":""):"Belum",r?r.t:""].join(","))});
  $("out").value=lines.join("\n");
 }
 function beep(ok){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=ok?880:300;g.gain.value=.08;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+(ok?.12:.3))}catch(e){}try{navigator.vibrate&&navigator.vibrate(ok?60:200)}catch(e){}}
@@ -125,7 +131,7 @@ function handle(v){
  if(!s){msg("Kode tidak dikenal: kartu ini bukan milik kelas ini.","bad");beep(false);return}
  const r=rec[s[2]];
  if(r&&r.s==="H"){msg(s[1]+" sudah tercatat hadir pukul "+r.t+".","warn");beep(false);return}
- mark(s[2],"H");msg(s[1]+" hadir ("+now()+")","ok");beep(true);
+ mark(s[2],"H",true);const late=rec[s[2]]&&rec[s[2]].l;msg(s[1]+(late?" hadir TERLAMBAT (":" hadir (")+now()+")",late?"warn":"ok");beep(!late);
 }
 const decode=(cx,w,h,mode)=>{const q=jsQR(cx.getImageData(0,0,w,h).data,w,h,{inversionAttempts:mode});return q&&q.data};
 async function startCam(){
@@ -192,13 +198,13 @@ function renderMonth(){
  ls.keys().filter(k=>k.indexOf("absen:"+m)===0).sort().forEach(k=>{const d=k.slice(6),r=d===date?rec:jget(k,{});if(Object.keys(r).length)days.push([d,r])});
  if(!days.length){$("mtab").innerHTML="";$("mout").value="";$("mnote").textContent="Belum ada data absensi pada bulan ini di HP ini.";return}
  $("mnote").textContent=days.length+" hari ada data absensi.";
- const tot=S.map(s=>{const c={H:0,I:0,S:0,A:0};days.forEach(([d,r])=>{const x=r[s[2]];if(x&&c[x.s]!==undefined)c[x.s]++});return c});
+ const tot=S.map(s=>{const c={H:0,I:0,S:0,A:0,T:0};days.forEach(([d,r])=>{const x=r[s[2]];if(x&&c[x.s]!==undefined){c[x.s]++;if(x.l)c.T++}});return c});
  const pct=c=>Math.round(c.H*100/days.length),dn=d=>Number(d.slice(8));
- let h=`<div class="tw"><table><tr><th class="nm">Nama</th>${days.map(d=>`<th>${dn(d[0])}</th>`).join("")}<th>H</th><th>I</th><th>S</th><th>A</th><th>%</th></tr>`;
- S.forEach((s,i)=>{h+=`<tr><td class="nm">${s[0]}. ${s[1]}</td>`+days.map(([d,r])=>{const x=r[s[2]]?r[s[2]].s:"";return `<td class="${x}">${x||"-"}</td>`}).join("")+`<td>${tot[i].H}</td><td>${tot[i].I}</td><td>${tot[i].S}</td><td>${tot[i].A}</td><td>${pct(tot[i])}</td></tr>`});
+ let h=`<div class="tw"><table><tr><th class="nm">Nama</th>${days.map(d=>`<th>${dn(d[0])}</th>`).join("")}<th>H</th><th>I</th><th>S</th><th>A</th><th>T</th><th>%</th></tr>`;
+ S.forEach((s,i)=>{h+=`<tr><td class="nm">${s[0]}. ${s[1]}</td>`+days.map(([d,r])=>{const y=r[s[2]],x=y?y.s:"",lt=y&&y.l;return `<td class="${lt?"T":x}">${lt?"T":(x||"-")}</td>`}).join("")+`<td>${tot[i].H}</td><td>${tot[i].I}</td><td>${tot[i].S}</td><td>${tot[i].A}</td><td>${tot[i].T}</td><td>${pct(tot[i])}</td></tr>`});
  $("mtab").innerHTML=h+"</table></div>";
- const out=["Rekap absensi bulan "+m,"Jumlah hari: "+days.length,"","No,Nama,"+days.map(d=>dn(d[0])).join(",")+",Hadir,Izin,Sakit,Alpa,Persen hadir"];
- S.forEach((s,i)=>out.push([s[0],s[1],...days.map(([d,r])=>r[s[2]]?r[s[2]].s:"-"),tot[i].H,tot[i].I,tot[i].S,tot[i].A,pct(tot[i])+"%"].join(",")));
+ const out=["Rekap absensi bulan "+m,"Jumlah hari: "+days.length,"","No,Nama,"+days.map(d=>dn(d[0])).join(",")+",Hadir,Izin,Sakit,Alpa,Terlambat,Persen hadir"];
+ S.forEach((s,i)=>out.push([s[0],s[1],...days.map(([d,r])=>{const y=r[s[2]];return y?(y.l?"T":y.s):"-"}),tot[i].H,tot[i].I,tot[i].S,tot[i].A,tot[i].T,pct(tot[i])+"%"].join(",")));
  $("mout").value=out.join("\n");
 }
 $("mon").value=date.slice(0,7);$("mon").onchange=renderMonth;
@@ -224,6 +230,8 @@ $("brest").onclick=()=>{
   S=jget("siswa",[]);load();render();$("bnote").textContent=n+" item dipulihkan."}
  catch(e){$("bnote").textContent="Teks cadangan tidak valid."}
 };
+$("jam").value=batas();
+$("jsave").onclick=()=>{const v=$("jam").value;if(v)ls.set("batas",v);else ls.del("batas");$("jnote").textContent=v?"Batas jam masuk "+v+" tersimpan. Siswa yang dipindai setelah jam ini ditandai terlambat.":"Penanda terlambat dimatikan.";render()};
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 load();render();tickClock();go(S.length?"scan":"set");
