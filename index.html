@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Absensi Kelas QR</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f5fa8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f6f7f9;--fg:#1b1f24;--card:#fff;--mut:#5d6672;--pri:#1f5fa8;--ok:#1a7f45;--warn:#b26a00;--bad:#c0392b;--line:#dde1e6;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#14171b;--fg:#e8ebef;--card:#1e2329;--mut:#99a3af;--pri:#6aa6ea;--ok:#4cc27f;--warn:#e0a040;--bad:#ef7b6e;--line:#313840;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+main{max-width:640px;margin:0 auto;padding:14px}
+h1{font-size:1.2rem;margin:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+input[type=date],input[type=month]{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg)}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;text-align:center;padding:6px 2px}
+.stat b{display:block;font-size:1.3rem}.stat span{font-size:.72rem;color:var(--mut)}
+nav{display:flex;gap:6px;margin-bottom:10px}
+nav button,.btn{flex:1;font:inherit;padding:10px 4px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);cursor:pointer}
+nav button.on,.btn.pri{background:var(--pri);color:#fff;border-color:var(--pri)}
+.btn.bad{color:var(--bad)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+video{width:100%;max-height:50vh;background:#000;border-radius:10px;object-fit:cover}
+#msg{margin-top:10px;padding:12px;border-radius:10px;font-weight:600;border:1px solid var(--line);min-height:48px}
+#msg.ok{border-color:var(--ok);color:var(--ok)}#msg.warn{border-color:var(--warn);color:var(--warn)}#msg.bad{border-color:var(--bad);color:var(--bad)}
+.row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}.row .n{width:26px;color:var(--mut);font-size:.85rem}.row .nm{flex:1;font-size:.92rem}
+.row button{font:inherit;font-size:.85rem;min-width:84px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--mut);cursor:pointer}
+.row button.H{color:var(--ok);border-color:var(--ok)}.row button.I,.row button.S{color:var(--warn);border-color:var(--warn)}.row button.A{color:var(--bad);border-color:var(--bad)}
+.tw{overflow-x:auto}table{border-collapse:collapse;font-size:.8rem;width:100%}
+th,td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+th.nm,td.nm{text-align:left;position:sticky;left:0;background:var(--card);max-width:170px;overflow:hidden;text-overflow:ellipsis}
+td.H{color:var(--ok)}td.I,td.S{color:var(--warn)}td.A{color:var(--bad)}
+textarea{width:100%;height:130px;margin-top:8px;font:13px/1.4 ui-monospace,Menlo,monospace;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px}
+.note{font-size:.85rem;color:var(--mut);margin:8px 0 0}
+.flex{display:flex;gap:8px;margin-top:10px}
+h2{font-size:1rem;margin:14px 0 4px}h2:first-child{margin-top:0}
+a.lnk{background:none;border:0;color:var(--pri);font:inherit;text-decoration:underline;cursor:pointer;padding:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><h1>Absensi Kelas</h1><input type="date" id="date" aria-label="Tanggal"></div>
+<div class="stats" id="stats"></div>
+<nav id="nav"><button data-t="scan" class="on">Pindai</button><button data-t="list">Daftar</button><button data-t="recap">Rekap</button><button data-t="month">Bulanan</button></nav>
+
+<section id="scan" class="panel">
+<video id="vid" playsinline muted hidden></video>
+<div class="flex" style="margin-top:0"><button class="btn pri" id="cam">Mulai kamera</button><button class="btn" id="stop" hidden>Matikan kamera</button><button class="btn" id="pic">Foto kartu</button></div>
+<input type="file" id="file" accept="image/*" capture="environment" hidden>
+<div id="msg">Tekan “Mulai kamera”, lalu minta siswa menunjukkan kartu QR-nya satu per satu.</div>
+<p class="note">Siswa yang lupa kartu bisa dicatat manual di tab Daftar.</p>
+</section>
+
+<section id="list" class="panel" hidden></section>
+
+<section id="recap" class="panel" hidden>
+<textarea id="out" readonly style="height:220px"></textarea>
+<div class="flex"><button class="btn pri" id="copy">Salin rekap</button><button class="btn bad" id="reset">Hapus data tanggal ini</button></div>
+<p class="note" id="rnote"></p>
+</section>
+
+<section id="month" class="panel" hidden>
+<div class="top" style="margin-bottom:8px"><b>Rekap bulanan</b><input type="month" id="mon" aria-label="Bulan"></div>
+<div id="mtab"></div>
+<p class="note" id="mnote"></p>
+<textarea id="mout" readonly></textarea>
+<button class="btn pri" id="mcopy" style="width:100%;margin-top:10px">Salin rekap bulan ini</button>
+<p class="note">H = hadir, I = izin, S = sakit, A = alpa, - = belum dicatat. Persentase dihitung dari jumlah hari yang ada datanya.</p>
+</section>
+
+<section id="set" class="panel" hidden>
+<h2>Daftar siswa</h2>
+<p class="note" id="snote"></p>
+<input type="file" id="sfile" accept=".csv,.txt,text/csv,text/plain" style="margin-top:8px;width:100%">
+<textarea id="stext" placeholder="Atau tempel di sini, satu siswa per baris:&#10;No,Nama,NISN"></textarea>
+<button class="btn pri" id="ssave" style="width:100%;margin-top:10px">Simpan daftar siswa</button>
+<h2>Cadangan data</h2>
+<p class="note">Data absensi hanya tersimpan di HP ini. Salin cadangan secara berkala dan simpan, misalnya kirim ke WhatsApp sendiri.</p>
+<textarea id="btext" placeholder="Isi cadangan muncul di sini. Untuk memulihkan, tempel cadangan lalu tekan Pulihkan."></textarea>
+<div class="flex"><button class="btn" id="bmake">Buat &amp; salin cadangan</button><button class="btn" id="brest">Pulihkan</button></div>
+<p class="note" id="bnote"></p>
+</section>
+
+<p class="note" id="warn" hidden>Penyimpanan di perangkat ini tidak tersedia, jadi data akan hilang saat halaman ditutup.</p>
+<p class="note"><button class="a lnk" id="gset" style="background:none;border:0;color:var(--pri);font:inherit;text-decoration:underline;padding:0">Pengaturan: daftar siswa &amp; cadangan</button></p>
+</main>
+<canvas id="cv" hidden></canvas>
+<script src="jsQR.js"></script>
+<script>
+const L={H:"Hadir",I:"Izin",S:"Sakit",A:"Alpa"},ORDER=["","H","I","S","A"];
+const $=i=>document.getElementById(i),pad=n=>String(n).padStart(2,"0");
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())};
+const now=()=>{const d=new Date();return pad(d.getHours())+":"+pad(d.getMinutes())};
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){$("warn").hidden=false;return false}},del(k){try{localStorage.removeItem(k)}catch(e){}},keys(){try{return Object.keys(localStorage)}catch(e){return[]}}};
+const jget=(k,d)=>{try{return JSON.parse(ls.get(k)||"null")||d}catch(e){return d}};
+let S=jget("siswa",[]),date=today(),rec={},stream=null,running=false,lastCode="",lastAt=0,confirmReset=false;
+const key=()=>"absen:"+date;
+function load(){rec=jget(key(),{})}
+function save(){ls.set(key(),JSON.stringify(rec))}
+function mark(n,st){if(st)rec[n]={s:st,t:now()};else delete rec[n];save();render()}
+function msg(t,k){const m=$("msg");m.textContent=t;m.className=k||""}
+function render(){
+ const c={H:0,I:0,S:0,A:0};S.forEach(s=>{const r=rec[s[2]];if(r&&c[r.s]!==undefined)c[r.s]++});
+ const belum=S.length-c.H-c.I-c.S-c.A;
+ $("stats").innerHTML=[["Hadir",c.H],["Izin",c.I],["Sakit",c.S],["Alpa",c.A],["Belum",belum]].map(x=>`<div class="stat"><b>${x[1]}</b><span>${x[0]}</span></div>`).join("");
+ $("list").innerHTML=S.map(s=>{const r=rec[s[2]];return `<div class="row"><span class="n">${s[0]}</span><span class="nm">${s[1]}${r&&r.t?` <small style="color:var(--mut)">${r.t}</small>`:""}</span><button data-n="${s[2]}" class="${r?r.s:""}">${r?L[r.s]:"Belum"}</button></div>`}).join("");
+ const lines=["Absensi tanggal "+date,"Hadir: "+c.H+" | Izin: "+c.I+" | Sakit: "+c.S+" | Alpa: "+c.A+" | Belum: "+belum,"","No,Nama,NISN,Status,Jam"];
+ S.forEach(s=>{const r=rec[s[2]];lines.push([s[0],s[1],s[2],r?L[r.s]:"Belum",r?r.t:""].join(","))});
+ $("out").value=lines.join("\n");
+}
+function beep(ok){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=ok?880:300;g.gain.value=.08;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+(ok?.12:.3))}catch(e){}try{navigator.vibrate&&navigator.vibrate(ok?60:200)}catch(e){}}
+function handle(v){
+ v=v.trim();const s=S.find(x=>x[2]===v);
+ if(!s){msg("Kode tidak dikenal: kartu ini bukan milik kelas ini.","bad");beep(false);return}
+ const r=rec[s[2]];
+ if(r&&r.s==="H"){msg(s[1]+" sudah tercatat hadir pukul "+r.t+".","warn");beep(false);return}
+ mark(s[2],"H");msg(s[1]+" hadir ("+now()+")","ok");beep(true);
+}
+const decode=(cx,w,h,mode)=>{const q=jsQR(cx.getImageData(0,0,w,h).data,w,h,{inversionAttempts:mode});return q&&q.data};
+async function startCam(){
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});
+  $("vid").srcObject=stream;$("vid").hidden=false;await $("vid").play();running=true;$("cam").hidden=true;$("stop").hidden=false;msg("Kamera aktif. Arahkan ke kartu QR siswa.","");tick();
+ }catch(e){msg("Kamera tidak bisa dibuka ("+((e&&e.name)||"error")+"). Pastikan izin kamera untuk situs ini diizinkan di Chrome, atau pakai tombol “Foto kartu”.","bad")}
+}
+function stopCam(){running=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$("vid").hidden=true;$("cam").hidden=false;$("stop").hidden=true}
+function tick(){
+ if(!running)return;
+ const v=$("vid");
+ if(v.readyState>=2&&v.videoWidth){
+  const sc=Math.min(1,640/v.videoWidth),w=Math.round(v.videoWidth*sc),h=Math.round(v.videoHeight*sc),cv=$("cv"),cx=cv.getContext("2d",{willReadFrequently:true});
+  cv.width=w;cv.height=h;cx.drawImage(v,0,0,w,h);
+  const d=decode(cx,w,h,"dontInvert");
+  if(d){const t=Date.now();if(d!==lastCode||t-lastAt>2500){lastCode=d;lastAt=t;handle(d)}}
+ }
+ setTimeout(tick,110);
+}
+$("cam").onclick=startCam;$("stop").onclick=stopCam;$("pic").onclick=()=>$("file").click();
+$("file").onchange=async e=>{
+ const f=e.target.files[0];e.target.value="";if(!f)return;
+ try{
+  const bmp=await createImageBitmap(f),sc=Math.min(1,1280/Math.max(bmp.width,bmp.height)),w=Math.round(bmp.width*sc),h=Math.round(bmp.height*sc),cv=$("cv"),cx=cv.getContext("2d",{willReadFrequently:true});
+  cv.width=w;cv.height=h;cx.drawImage(bmp,0,0,w,h);
+  const v=decode(cx,w,h,"attemptBoth");
+  if(v)handle(v);else{msg("QR tidak terbaca. Dekatkan kartu, pastikan terang dan tidak buram, lalu foto lagi.","bad");beep(false)}
+ }catch(err){msg("Foto tidak bisa diproses. Coba foto lagi.","bad")}
+};
+function go(t){
+ if(!S.length&&t!=="set")t="set";
+ document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on",x.dataset.t===t));
+ ["scan","list","recap","month","set"].forEach(id=>$(id).hidden=id!==t);
+ if(t!=="scan")stopCam();
+ if(t==="month")renderMonth();
+ if(t==="set")$("snote").textContent=S.length?"Saat ini "+S.length+" siswa. Menyimpan daftar baru akan mengganti daftar lama (data absensi tidak terhapus).":"Belum ada daftar siswa. Pilih file daftar_siswa_nisn.csv atau tempel isinya, lalu simpan.";
+}
+document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>go(b.dataset.t));
+$("gset").onclick=()=>go("set");
+$("list").onclick=e=>{const b=e.target.closest("button[data-n]");if(!b)return;const n=b.dataset.n,cur=rec[n]?rec[n].s:"";mark(n,ORDER[(ORDER.indexOf(cur)+1)%ORDER.length])};
+$("date").value=date;$("date").onchange=e=>{date=e.target.value||today();load();render()};
+$("copy").onclick=async()=>{try{await navigator.clipboard.writeText($("out").value);$("rnote").textContent="Rekap disalin."}catch(e){$("out").select();$("rnote").textContent="Teks sudah dipilih. Salin secara manual."}};
+$("reset").onclick=()=>{
+ if(!confirmReset){confirmReset=true;$("reset").textContent="Yakin? Tekan lagi untuk menghapus";setTimeout(()=>{confirmReset=false;$("reset").textContent="Hapus data tanggal ini"},4000);return}
+ confirmReset=false;$("reset").textContent="Hapus data tanggal ini";rec={};save();render();$("rnote").textContent="Data tanggal ini dihapus.";
+};
+function renderMonth(){
+ const m=$("mon").value||date.slice(0,7),days=[];
+ ls.keys().filter(k=>k.indexOf("absen:"+m)===0).sort().forEach(k=>{const d=k.slice(6),r=d===date?rec:jget(k,{});if(Object.keys(r).length)days.push([d,r])});
+ if(!days.length){$("mtab").innerHTML="";$("mout").value="";$("mnote").textContent="Belum ada data absensi pada bulan ini di HP ini.";return}
+ $("mnote").textContent=days.length+" hari ada data absensi.";
+ const tot=S.map(s=>{const c={H:0,I:0,S:0,A:0};days.forEach(([d,r])=>{const x=r[s[2]];if(x&&c[x.s]!==undefined)c[x.s]++});return c});
+ const pct=c=>Math.round(c.H*100/days.length),dn=d=>Number(d.slice(8));
+ let h=`<div class="tw"><table><tr><th class="nm">Nama</th>${days.map(d=>`<th>${dn(d[0])}</th>`).join("")}<th>H</th><th>I</th><th>S</th><th>A</th><th>%</th></tr>`;
+ S.forEach((s,i)=>{h+=`<tr><td class="nm">${s[0]}. ${s[1]}</td>`+days.map(([d,r])=>{const x=r[s[2]]?r[s[2]].s:"";return `<td class="${x}">${x||"-"}</td>`}).join("")+`<td>${tot[i].H}</td><td>${tot[i].I}</td><td>${tot[i].S}</td><td>${tot[i].A}</td><td>${pct(tot[i])}</td></tr>`});
+ $("mtab").innerHTML=h+"</table></div>";
+ const out=["Rekap absensi bulan "+m,"Jumlah hari: "+days.length,"","No,Nama,"+days.map(d=>dn(d[0])).join(",")+",Hadir,Izin,Sakit,Alpa,Persen hadir"];
+ S.forEach((s,i)=>out.push([s[0],s[1],...days.map(([d,r])=>r[s[2]]?r[s[2]].s:"-"),tot[i].H,tot[i].I,tot[i].S,tot[i].A,pct(tot[i])+"%"].join(",")));
+ $("mout").value=out.join("\n");
+}
+$("mon").value=date.slice(0,7);$("mon").onchange=renderMonth;
+$("mcopy").onclick=async()=>{try{await navigator.clipboard.writeText($("mout").value);$("mnote").textContent="Rekap bulan disalin."}catch(e){$("mout").select();$("mnote").textContent="Teks sudah dipilih. Salin secara manual."}};
+function parseList(t){
+ const out=[];
+ t.split(/\r?\n/).forEach(l=>{l=l.trim();if(!l)return;const p=l.split(/[,;\t]/).map(x=>x.trim().replace(/^"|"$/g,""));if(p.length<3)return;const no=parseInt(p[0],10);if(!no||!/^\d+$/.test(p[2]))return;out.push([no,p[1],p[2].padStart(10,"0")])});
+ return out;
+}
+$("sfile").onchange=async e=>{const f=e.target.files[0];if(f)$("stext").value=await f.text()};
+$("ssave").onclick=()=>{
+ const l=parseList($("stext").value);
+ if(!l.length){$("snote").textContent="Tidak ada baris siswa yang terbaca. Format tiap baris: No,Nama,NISN.";return}
+ S=l;ls.set("siswa",JSON.stringify(S));$("stext").value="";load();render();go("scan");msg(S.length+" siswa tersimpan. Siap memindai.","ok");
+};
+$("bmake").onclick=async()=>{
+ const o={};ls.keys().filter(k=>k==="siswa"||k.indexOf("absen:")===0).forEach(k=>o[k]=ls.get(k));
+ const t=JSON.stringify(o);$("btext").value=t;
+ try{await navigator.clipboard.writeText(t);$("bnote").textContent="Cadangan disalin ("+Object.keys(o).length+" item)."}catch(e){$("btext").select();$("bnote").textContent="Teks sudah dipilih. Salin secara manual."}
+};
+$("brest").onclick=()=>{
+ try{const o=JSON.parse($("btext").value);let n=0;Object.keys(o).forEach(k=>{if((k==="siswa"||k.indexOf("absen:")===0)&&typeof o[k]==="string"){ls.set(k,o[k]);n++}});
+  S=jget("siswa",[]);load();render();$("bnote").textContent=n+" item dipulihkan."}
+ catch(e){$("bnote").textContent="Teks cadangan tidak valid."}
+};
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+load();render();go(S.length?"scan":"set");
+</script>
+</body>
+</html>
