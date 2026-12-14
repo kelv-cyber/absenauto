@@ -1,5 +1,5 @@
-const C = "absen-v1";
-const ASSETS = ["./", "index.html", "manifest.webmanifest", "jsQR.js", "icon-192.png", "icon-512.png"];
+const C = "absen-v2";
+const ASSETS = ["./", "index.html", "manifest.webmanifest", "jsQR.js", "xlsx.mini.min.js", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(C).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
