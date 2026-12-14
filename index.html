@@ -73,7 +73,8 @@ a.lnk{background:none;border:0;color:var(--pri);font:inherit;text-decoration:und
 <div id="mtab"></div>
 <p class="note" id="mnote"></p>
 <textarea id="mout" readonly></textarea>
-<button class="btn pri" id="mcopy" style="width:100%;margin-top:10px">Salin rekap bulan ini</button>
+<button class="btn pri" id="mxls" style="width:100%;margin-top:10px">Unduh Excel (.xlsx)</button>
+<button class="btn" id="mcopy" style="width:100%;margin-top:8px">Salin rekap bulan ini</button>
 <p class="note">H = hadir, T = hadir tetapi terlambat (tetap dihitung hadir), I = izin, S = sakit, A = alpa, - = belum dicatat. Persentase dihitung dari jumlah hari yang ada datanya.</p>
 </section>
 
@@ -99,6 +100,7 @@ a.lnk{background:none;border:0;color:var(--pri);font:inherit;text-decoration:und
 </main>
 <canvas id="cv" hidden></canvas>
 <script src="jsQR.js"></script>
+<script src="xlsx.mini.min.js"></script>
 <script>
 const L={H:"Hadir",I:"Izin",S:"Sakit",A:"Alpa"},ORDER=["","H","I","S","A"];
 const $=i=>document.getElementById(i),pad=n=>String(n).padStart(2,"0");
@@ -193,21 +195,35 @@ $("reset").onclick=()=>{
  if(!confirmReset){confirmReset=true;$("reset").textContent="Yakin? Tekan lagi untuk menghapus";setTimeout(()=>{confirmReset=false;$("reset").textContent="Hapus data tanggal ini"},4000);return}
  confirmReset=false;$("reset").textContent="Hapus data tanggal ini";rec={};save();render();$("rnote").textContent="Data tanggal ini dihapus.";
 };
+let lastM=null;
 function renderMonth(){
  const m=$("mon").value||date.slice(0,7),days=[];
  ls.keys().filter(k=>k.indexOf("absen:"+m)===0).sort().forEach(k=>{const d=k.slice(6),r=d===date?rec:jget(k,{});if(Object.keys(r).length)days.push([d,r])});
- if(!days.length){$("mtab").innerHTML="";$("mout").value="";$("mnote").textContent="Belum ada data absensi pada bulan ini di HP ini.";return}
+ if(!days.length){lastM=null;$("mtab").innerHTML="";$("mout").value="";$("mnote").textContent="Belum ada data absensi pada bulan ini di HP ini.";return}
  $("mnote").textContent=days.length+" hari ada data absensi.";
  const tot=S.map(s=>{const c={H:0,I:0,S:0,A:0,T:0};days.forEach(([d,r])=>{const x=r[s[2]];if(x&&c[x.s]!==undefined){c[x.s]++;if(x.l)c.T++}});return c});
  const pct=c=>Math.round(c.H*100/days.length),dn=d=>Number(d.slice(8));
  let h=`<div class="tw"><table><tr><th class="nm">Nama</th>${days.map(d=>`<th>${dn(d[0])}</th>`).join("")}<th>H</th><th>I</th><th>S</th><th>A</th><th>T</th><th>%</th></tr>`;
  S.forEach((s,i)=>{h+=`<tr><td class="nm">${s[0]}. ${s[1]}</td>`+days.map(([d,r])=>{const y=r[s[2]],x=y?y.s:"",lt=y&&y.l;return `<td class="${lt?"T":x}">${lt?"T":(x||"-")}</td>`}).join("")+`<td>${tot[i].H}</td><td>${tot[i].I}</td><td>${tot[i].S}</td><td>${tot[i].A}</td><td>${tot[i].T}</td><td>${pct(tot[i])}</td></tr>`});
+ lastM={m,days,tot};
  $("mtab").innerHTML=h+"</table></div>";
  const out=["Rekap absensi bulan "+m,"Jumlah hari: "+days.length,"","No,Nama,"+days.map(d=>dn(d[0])).join(",")+",Hadir,Izin,Sakit,Alpa,Terlambat,Persen hadir"];
  S.forEach((s,i)=>out.push([s[0],s[1],...days.map(([d,r])=>{const y=r[s[2]];return y?(y.l?"T":y.s):"-"}),tot[i].H,tot[i].I,tot[i].S,tot[i].A,tot[i].T,pct(tot[i])+"%"].join(",")));
  $("mout").value=out.join("\n");
 }
 $("mon").value=date.slice(0,7);$("mon").onchange=renderMonth;
+$("mxls").onclick=()=>{
+ if(!lastM){$("mnote").textContent="Belum ada data bulan ini untuk diunduh.";return}
+ if(!window.XLSX){$("mnote").textContent="Pustaka Excel belum termuat. Pastikan file xlsx.mini.min.js sudah diunggah ke GitHub.";return}
+ const {m,days,tot}=lastM,dn=d=>Number(d.slice(8)),pct=c=>Math.round(c.H*100/days.length);
+ const head=["No","Nama","NISN",...days.map(d=>dn(d[0])),"Hadir","Izin","Sakit","Alpa","Terlambat","% Hadir"];
+ const rows=S.map((s,i)=>[s[0],s[1],s[2],...days.map(([d,r])=>{const y=r[s[2]];return y?(y.l?"T":y.s):"-"}),tot[i].H,tot[i].I,tot[i].S,tot[i].A,tot[i].T,pct(tot[i])]);
+ const ws=XLSX.utils.aoa_to_sheet([["Rekap Absensi Kelas - "+MONTHS[Number(m.slice(5))-1]+" "+m.slice(0,4)],["Jumlah hari ada data: "+days.length],[],head,...rows,[],["Keterangan: H = hadir, T = hadir terlambat (dihitung hadir), I = izin, S = sakit, A = alpa, - = belum dicatat"]]);
+ ws["!cols"]=[{wch:5},{wch:30},{wch:13},...days.map(()=>({wch:4})),{wch:7},{wch:6},{wch:6},{wch:6},{wch:10},{wch:8}];
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Rekap "+m);
+ try{XLSX.writeFile(wb,"rekap-absensi-"+m+".xlsx");$("mnote").textContent="File rekap-absensi-"+m+".xlsx diunduh (cek folder Download atau notifikasi unduhan)."}
+ catch(e){$("mnote").textContent="Gagal membuat file Excel. Gunakan tombol Salin rekap sebagai gantinya."}
+};
 $("mcopy").onclick=async()=>{try{await navigator.clipboard.writeText($("mout").value);$("mnote").textContent="Rekap bulan disalin."}catch(e){$("mout").select();$("mnote").textContent="Teks sudah dipilih. Salin secara manual."}};
 function parseList(t){
  const out=[];
